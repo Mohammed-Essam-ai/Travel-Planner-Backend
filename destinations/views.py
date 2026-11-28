@@ -32,7 +32,7 @@ def home(request):
     return HttpResponse("Travel Planner API is running successfully!")
 
 @api_view(['GET'])
-def get_options():
+def get_options(request):
     transportations=TransportationSerializer(Transportation.objects.all())
     budgets=BudgetSerializer(Budget.objects.all())
     tripTypes=TripTypeSerializer(TripType.objects.all())
