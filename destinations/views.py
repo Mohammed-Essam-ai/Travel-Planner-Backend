@@ -12,7 +12,8 @@ from .serializers import FavouritePlaceSerializer
 from django.http import HttpResponse
 from .recommendations.gemini_service import generate_trip
 import requests
-from .recommendations.get_place_image import get_place_image
+from .recommendations.get_image import get_place_image
+
 def get_top_places(request):
     data=[
             {
