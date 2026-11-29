@@ -24,5 +24,6 @@ def get_place_image(name, address):
     if not pages:
         return None
     image = next(iter(pages.values()))
+    print('###################################################')
     print(image["imageinfo"][0].get("thumburl"))
     return image["imageinfo"][0].get("thumburl")
