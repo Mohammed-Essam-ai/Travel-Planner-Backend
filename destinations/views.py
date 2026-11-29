@@ -10,6 +10,8 @@ from django.shortcuts import get_object_or_404
 from .models import FavouritePlace
 from .serializers import FavouritePlaceSerializer
 from django.http import HttpResponse
+from .recommendations.gemini_service import generate_trip
+import requests
 
 def get_top_places(request):
     data=[
@@ -73,3 +75,34 @@ def favourite_places(request, place_id=None):
     if not deleted:
         return Response({'detail': 'Place is not in favourites.'}, status=status.HTTP_404_NOT_FOUND)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+@api_view(['POST'])
+def get_recommendations(request,trip_type,interests,transportation,budget_level,country):
+    url='https://travel-planner-ai-production-090b1654.up.railway.app/recommendations/'
+    model_data={
+        'country':country,
+        'mode':trip_type,
+        'type':interests
+    }
+    user_data={
+        'transportation':transportation,
+        'budget_level':budget_level,
+        'country':country,
+        'interests':interests,
+        'trip_type':trip_type
+    }
+    response=requests.post(url,json=model_data)
+    result=response.json()
+    recommendations=result['recommendations']
+    available_places=[]
+    for index,recommendation in enumerate(recommendations):
+        place=Place.objects.get(id=recommendation['attraction_id'])
+        available_places.append({
+            "rank":index+1 ,
+            "place_id": place.id,
+            "name": place.name,
+            "rating": recommendation['rating'],
+            "tags": interests
+        })
+    trip=generate_trip(user_data,available_places)
+    return Response(trip)    
