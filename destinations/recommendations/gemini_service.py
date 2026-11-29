@@ -70,7 +70,7 @@ def generate_trip(user_data, available_places):
     6. Consider the user's interests and budget.
     7. Estimate the total trip cost in currency of the state or country.
     8. Estimate the appropriate number of days.
-    9. give me an image url for every place .
+    9. give me the image url which is given to you.
     11. Make sure every selected place appears in
         at least one itinerary day.
     12. Return the complete itinerary.

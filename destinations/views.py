@@ -12,7 +12,7 @@ from .serializers import FavouritePlaceSerializer
 from django.http import HttpResponse
 from .recommendations.gemini_service import generate_trip
 import requests
-
+from .recommendations.get_place_image import get_place_image
 def get_top_places(request):
     data=[
             {
@@ -98,17 +98,18 @@ def get_recommendations(request):
     }
     response=requests.post(url,json=model_data)
     result=response.json()
-    print("Response:", response.text)
     recommendations=result['recommendations']
     available_places=[]
     for index,recommendation in enumerate(recommendations):
         place=Place.objects.get(id=recommendation['attraction_id'])
+        place_url=get_place_image(place.name,place.address)
         available_places.append({
             "rank":index+1 ,
             "place_id": place.id,
             "name": place.name,
             "rating": recommendation['rating'],
-            "tags": interests
+            "tags": interests,
+            'image_url':place_url
         })
     trip=generate_trip(user_data,available_places)
     return Response(trip)    
