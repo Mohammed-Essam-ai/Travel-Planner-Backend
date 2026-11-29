@@ -98,6 +98,7 @@ def get_recommendations(request):
     }
     response=requests.post(url,json=model_data)
     result=response.json()
+    print("Response:", response.text)
     recommendations=result['recommendations']
     available_places=[]
     for index,recommendation in enumerate(recommendations):
