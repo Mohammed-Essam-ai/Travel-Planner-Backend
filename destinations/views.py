@@ -77,7 +77,12 @@ def favourite_places(request, place_id=None):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 @api_view(['POST'])
-def get_recommendations(request,trip_type,interests,transportation,budget_level,country):
+def get_recommendations(request):
+    country = request.data.get('country')
+    interests = request.data.get('interests')
+    transportation = request.data.get('transportation')
+    budget_level = request.data.get('budget_level')
+    trip_type = request.data.get('trip_type')
     url='https://travel-planner-ai-production-090b1654.up.railway.app/recommendations/'
     model_data={
         'country':country,
