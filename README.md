@@ -2,6 +2,12 @@
 
 A Django REST Framework backend for a travel planning application. It supports user accounts and profiles, destination discovery, travel preference options, saved favourite places, and AI-assisted itinerary recommendations.
 
+## Part of the TripMate project
+
+This repository contains the backend component of the larger TripMate travel planning project. The diagram below illustrates the broader project's request flow and how its components work together.
+
+![TripMate project request flow](docs/tripmate_request_flow.png)
+
 ## Tech stack
 
 - Python and Django
