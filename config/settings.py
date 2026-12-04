@@ -27,6 +27,7 @@ ALLOWED_HOSTS = [
     'travel-planner-backend-production-50620c95.up.railway.app',
     'travel-planner-backend.ethiodeploy.app',
     'localhost',
+    'travel-planner-frontend-pied.vercel.app',
     '127.0.0.1',
 ]
 print("DEBUG VALUE:", DEBUG)
