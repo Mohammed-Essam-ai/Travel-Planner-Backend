@@ -9,4 +9,5 @@ urlpatterns=[
     path('favourites/', favourite_places, name='favourite-places'), # GET
     path('favourites/<int:place_id>/', favourite_places, name='favourite-place'), # POST, DELETE
     path('recommendations/',get_recommendations)# POST
+    path('countries/',get_countries) # GET
 ]

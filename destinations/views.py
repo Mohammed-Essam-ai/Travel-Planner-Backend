@@ -54,6 +54,13 @@ def get_place(request, place_id):
     serializer = PlaceSerializer(place)
     return Response(serializer.data, status=200)
 
+@api_view(['GET'])
+def get_countries(request):
+    places = Place.objects.all()
+    countries = set()
+    for place in places:
+        countries.add(place.country)
+    return Response({'countries': list(countries)})
 
 @api_view(['GET', 'POST', 'DELETE'])
 def favourite_places(request, place_id=None):
