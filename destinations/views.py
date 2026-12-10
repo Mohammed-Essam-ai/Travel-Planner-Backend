@@ -125,14 +125,13 @@ def get_recommendations(request):
     available_places=[]
     for index,recommendation in enumerate(recommendations):
         place=Place.objects.get(id=recommendation['attraction_id'])
-        place_url=get_place_image(place.name,place.address)
         available_places.append({
             "rank":index+1 ,
             "place_id": place.id,
             "name": place.name,
             "rating": recommendation['rating'],
             "tags": interests,
-            'image_url':place_url
+            'image_url':place.image_url
         })
     trip=generate_trip(user_data,available_places)
     return Response(trip)    

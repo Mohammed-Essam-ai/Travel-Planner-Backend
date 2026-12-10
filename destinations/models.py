@@ -24,6 +24,7 @@ class Place(models.Model):
         related_name="places"
     )
     rating = models.FloatField(default=0)
+    image_url = models.URLField(max_length=1000, blank=True, null=True)
 
 
 class FavouritePlace(models.Model):
