@@ -13,26 +13,37 @@ from django.http import HttpResponse
 from .recommendations.gemini_service import generate_trip
 import requests
 from .recommendations.get_image import get_place_image
+from rest_framework.generics import ListAPIView
+from .pagination import PlacePagination
 
-def get_top_places(request):
-    data=[
-            {
-             'name':'Sharm Elshiekh',
-             'rating':4.5,  
-            'link':'https://www.ahstatic.com/photos/b999_ho_02_p_2048x1536.jpg?utm_source=chatgpt.com',
-            'Interest':['beaches']
-            },
-            {
-                'name':'Cairo',
-                'rating':4.9,
-                'link':'https://images.unsplash.com/photo-1572252009286-268acec5ca0a?utm_source=chatgpt.com',
-                'Interest':['Historic']
-            }
-    ]
-    return JsonResponse(data,safe=False)
+
+class PlaceListView(ListAPIView):
+    serializer_class = PlaceSerializer
+    pagination_class = PlacePagination
+    def get_queryset(self):
+        queryset = Place.objects.all()
+        interest_id = self.request.query_params.get('interest')
+        if interest_id:
+            queryset = queryset.filter(interests__id=interest_id)
+        return queryset.distinct()
+
+
+class TopPlaceListView(ListAPIView):
+    serializer_class = PlaceSerializer
+    pagination_class = PlacePagination
+    def get_queryset(self):
+        queryset = Place.objects.all().order_by('-rating')
+
 
 def home(request):
     return HttpResponse("Travel Planner API is running successfully!")
+
+
+@api_view(['GET'])
+def get_interests(request):
+    interests=Interest.objects.all()
+    serializer=InterestSerializer(interests,many=True)
+    return Response(serializer.data)
 
 @api_view(['GET'])
 def get_options(request):
@@ -48,11 +59,13 @@ def get_options(request):
     }
     return Response(data,many=True,statu=200)
 
+
 @api_view(['GET'])
 def get_place(request, place_id):
     place = Place.objects.get(id=place_id)
     serializer = PlaceSerializer(place)
     return Response(serializer.data, status=200)
+
 
 @api_view(['GET'])
 def get_countries(request):
@@ -61,6 +74,7 @@ def get_countries(request):
     for place in places:
         countries.add(place.country)
     return Response({'countries': list(countries)})
+
 
 @api_view(['GET', 'POST', 'DELETE'])
 def favourite_places(request, place_id=None):
@@ -83,6 +97,7 @@ def favourite_places(request, place_id=None):
     if not deleted:
         return Response({'detail': 'Place is not in favourites.'}, status=status.HTTP_404_NOT_FOUND)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 @api_view(['POST'])
 def get_recommendations(request):
