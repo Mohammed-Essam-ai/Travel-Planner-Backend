@@ -11,10 +11,12 @@ from rest_framework_simplejwt.views import (
 app_name = 'users'
 
 urlpatterns=[
-    path('token/', TokenObtainPairView.as_view()),
-    path('token/refresh/', TokenRefreshView.as_view()),
+    path('token/', TokenObtainPairView.as_view()), # get acces , refresh token
+    path('token/refresh/', TokenRefreshView.as_view()), # get new access token
     # ---------------------------------
-    path('register/', RegiseterView.as_view()),
-    path('user/update/', UpdateUserrView.as_view()),
-    path('profile/', ProfileView.as_view()),
+    path('register/', RegisterView.as_view()), # register all users  
+    path('me/',MyProfileView.as_view()), # get the profile data for all users
+    path('user/update/', UpdateUserView.as_view()), # update email and password
+    path('update-traveler-profile/',UpdateTravelerProfileView.as_view(),name='update-traveler-profile'),
+    path('update-tour-guide-profile/',UpdateTourGuideProfileView.as_view(),name='update-tour-guide-profile'),
 ]

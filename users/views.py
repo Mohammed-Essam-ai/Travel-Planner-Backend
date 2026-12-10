@@ -1,58 +1,136 @@
-from django.contrib.auth import login as auth_login
-from django.contrib.auth.decorators import login_required
-from .models import *
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from rest_framework.permissions import AllowAny,IsAuthenticated
-from .serializers import *
-from rest_framework.response import Response 
+from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
+from .models import *
+from .serializers import *
 
 
-class RegiseterView(APIView):
-    permission_classes=[AllowAny]
+# Register
+class RegisterView(APIView):
 
-    def post(self,request):
-        serializer=RegisterSerializer(data=request.data)
+    permission_classes = []
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
         if serializer.is_valid():
-            user=serializer.save()
+            user = serializer.save()
             refresh = RefreshToken.for_user(user)
-
             return Response({
-                "user": serializer.data,
-                "refresh": str(refresh),
-                "access": str(refresh.access_token),
+                'message': 'Account created successfully',
+                'user': {
+                    'id': user.id,
+                    'username': user.username,
+                    'email': user.email,
+                    'role': user.profile.role
+                },
+                'tokens': {
+                    'refresh': str(refresh),
+                    'access': str(refresh.access_token)
+                }
             }, status=status.HTTP_201_CREATED)
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
 
-        return Response(serializer.errors,status=400)
 
-class UpdateUserrView(APIView):
+# Update User Email / Password
+class UpdateUserView(APIView):
     permission_classes = [IsAuthenticated]
-
-    def put(self,request):
-        user = request.user
-        serializer=UpdateUserSerializer(user,data=request.data,partial=True)
-        if serializer.is_valid():
-            user=serializer.save()
-            return Response(serializer.data, status=200)
-        return Response(serializer.errors,status=400)   
-
-    
-
-class ProfileView(APIView):
-    permission_classes=[IsAuthenticated]
-    
-    def get(self,request):
-        profile=Profile.objects.get(user=request.user)
-        serializer=ProfileSerializer(profile)
-        return Response(serializer.data)
-
-    def put(self,request):
-        profile=Profile.objects.get(user=request.user)
-        serializer=ProfileSerializer(profile,data=request.data)
+    def patch(self, request):
+        serializer = UpdateUserSerializer(
+            request.user,
+            data=request.data,
+            partial=True
+        )
         if serializer.is_valid():
             serializer.save()
-            return Response(serializer.data)
-        return Response(serializer.errors,status=status.HTTP_400_BAD_REQUEST)
+            return Response({
+                'message': 'User information updated successfully',
+                'email': request.user.email
+            }, status=status.HTTP_200_OK)
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
 
+
+# Get My Profile
+class MyProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        user = request.user
+        user_profile = user.profile
+        if user_profile.role == 'traveler':
+            profile = user_profile.traveler_profile
+            serializer = TravelerProfileSerializer(profile)
+        else:
+            profile = user_profile.tourguide_profile
+            serializer = TourGuideProfileSerializer(profile)
+        return Response({
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'role': user_profile.role,
+            'profile': serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+# Update Traveler Profile
+class UpdateTravelerProfileView(APIView):
+    
+    permission_classes = [IsAuthenticated]
+    
+    def patch(self, request):
+        user_profile = request.user.profile
+        if user_profile.role != 'traveler':
+            return Response({
+                'error': 'This endpoint is only for travelers'
+            }, status=status.HTTP_403_FORBIDDEN)
+        profile = user_profile.traveler_profile
+        serializer = TravelerProfileSerializer(
+            profile,
+            data=request.data,
+            partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                'message': 'Traveler profile updated successfully',
+                'profile': serializer.data
+            }, status=status.HTTP_200_OK)
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+
+# Update Tour Guide Profile
+class UpdateTourGuideProfileView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        user_profile = request.user.profile
+        if user_profile.role != 'tour_guide':
+            return Response({
+                'error': 'This endpoint is only for tour guides'
+            }, status=status.HTTP_403_FORBIDDEN)
+        profile = user_profile.tourguide_profile
+        serializer = TourGuideProfileSerializer(
+            profile,
+            data=request.data,
+            partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                'message': 'Tour guide profile updated successfully',
+                'profile': serializer.data
+            }, status=status.HTTP_200_OK)
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
