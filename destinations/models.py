@@ -25,7 +25,10 @@ class Place(models.Model):
     )
     rating = models.FloatField(default=0)
     image_url = models.URLField(max_length=1000, blank=True, null=True)
-
+    transport = models.FloatField(default=0.0)
+    hotel = models.FloatField(default=0.0)
+    activities = models.FloatField(default=0.0)
+    total_cost = models.FloatField(default=0.0)
 
 class FavouritePlace(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="favourite_places")
