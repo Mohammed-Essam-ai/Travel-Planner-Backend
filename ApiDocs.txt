@@ -1,0 +1,421 @@
+TRAVEL PLANNER API
+Frontend Integration Documentation
+
+This document describes the HTTP endpoints currently registered by this Django REST Framework project. It is intended for frontend developers. Paths and behavior below are based on the URL configuration, views, serializers, and models in the repository.
+
+BASE URL
+========
+Local development: http://127.0.0.1:8000
+
+There is no API version prefix. The users app is mounted under /users/. Destinations endpoints are mounted at the root. The trips app currently has no API routes.
+
+CONTENT TYPE
+============
+For JSON request bodies, send:
+Content-Type: application/json
+
+AUTHENTICATION
+==============
+Protected endpoints use JWT access tokens. Send the access token as:
+Authorization: Bearer <access_token>
+
+Registration returns both access and refresh tokens. The access token is used for protected API calls; the refresh token is submitted to /users/token/refresh/ to obtain a new access token.
+
+ENDPOINT INDEX
+==============
+GET       /                              Health check
+POST      /users/register/               Create an account
+POST      /users/token/                  Obtain JWT tokens
+POST      /users/token/refresh/          Refresh the access token
+GET       /users/me/                     Get the current account and profile
+PATCH     /users/user/update/            Update account email and/or password
+PATCH     /users/update-traveler-profile/ Update traveler profile
+PATCH     /users/update-tour-guide-profile/ Update tour guide profile
+GET       /places/                       List places; supports filters and pagination
+GET       /places/top                    List top-rated places (currently defective)
+GET       /places/{place_id}             Get one place
+GET       /options/                      Get travel option lists (currently defective)
+GET       /countries/                    List countries represented in places
+GET       /interests/                    List interests
+GET       /favourites/                   List current user's favourite places
+POST      /favourites/{place_id}/        Add a favourite
+DELETE    /favourites/{place_id}/        Remove a favourite
+POST      /recommendations/              Generate recommendations and itinerary
+GET       /admin/                        Django administration site (admin users)
+
+
+1. HEALTH CHECK
+===============
+GET /
+Authentication: None
+
+Checks whether the service is responding.
+
+Response (plain text):
+Travel Planner API is running successfully!
+
+
+2. USER ACCOUNTS AND AUTHENTICATION
+===================================
+
+2.1 Register
+POST /users/register/
+Authentication: None
+
+Creates a Django user and a corresponding profile. The role defaults to "traveler" if omitted. Supported roles are "traveler" and "tour_guide".
+
+Request:
+{
+  "username": "sara",
+  "email": "sara@example.com",
+  "password": "StrongPass123!",
+  "role": "traveler"
+}
+
+Response (201 Created):
+{
+  "message": "Account created successfully",
+  "user": {
+    "id": 1,
+    "username": "sara",
+    "email": "sara@example.com",
+    "role": "traveler"
+  },
+  "tokens": {
+    "refresh": "<refresh_token>",
+    "access": "<access_token>"
+  }
+}
+
+Invalid registration data returns 400 with field validation errors. The password is write-only and is never returned.
+
+2.2 Obtain JWT tokens (login)
+POST /users/token/
+Authentication: None
+
+Uses the standard SimpleJWT token obtain endpoint. By default, provide username and password (not email).
+
+Request:
+{
+  "username": "sara",
+  "password": "StrongPass123!"
+}
+
+Response:
+{
+  "refresh": "<refresh_token>",
+  "access": "<access_token>"
+}
+
+2.3 Refresh access token
+POST /users/token/refresh/
+Authentication: None
+
+Request:
+{
+  "refresh": "<refresh_token>"
+}
+
+Response:
+{
+  "access": "<new_access_token>"
+}
+
+2.4 Get current user's profile
+GET /users/me/
+Authentication: JWT required
+
+Returns account data and a profile object. The profile fields depend on the user's role.
+
+Traveler response example:
+{
+  "id": 1,
+  "username": "sara",
+  "email": "sara@example.com",
+  "role": "traveler",
+  "profile": {
+    "profile_image": "https://example.com/photo.jpg",
+    "country": "Egypt",
+    "bio": "I enjoy exploring historical places."
+  }
+}
+
+Tour guide profile fields are bio, languages, interests, preferred_budget, and phone.
+
+2.5 Update email and/or password
+PATCH /users/user/update/
+Authentication: JWT required
+
+Only include the fields to change.
+
+Request:
+{
+  "email": "new-address@example.com",
+  "password": "NewStrongPassword!"
+}
+
+Response (200 OK):
+{
+  "message": "User information updated successfully",
+  "email": "new-address@example.com"
+}
+
+The password is write-only. Invalid values return 400.
+
+2.6 Update traveler profile
+PATCH /users/update-traveler-profile/
+Authentication: JWT required; account role must be "traveler"
+
+Writable fields: profile_image (URL), country (string), bio (string). This is a partial update.
+
+Request example:
+{
+  "country": "Egypt",
+  "bio": "I enjoy hiking and museums."
+}
+
+Response (200 OK):
+{
+  "message": "Traveler profile updated successfully",
+  "profile": {
+    "profile_image": null,
+    "country": "Egypt",
+    "bio": "I enjoy hiking and museums."
+  }
+}
+
+A user with a different role receives 403 Forbidden.
+
+2.7 Update tour guide profile
+PATCH /users/update-tour-guide-profile/
+Authentication: JWT required; account role must be "tour_guide"
+
+Writable fields: bio, languages (array of language codes), interests (array of interest codes), preferred_budget (non-negative integer or null), and phone. This is a partial update.
+
+Request example:
+{
+  "bio": "Licensed local guide",
+  "languages": ["ar", "en"],
+  "interests": ["beaches", "historic_sites"],
+  "preferred_budget": 100,
+  "phone": "+201000000000"
+}
+
+The available language codes are: ar, en, fr, de, es, it, pt, ru, zh, ja, ko, tr, hi.
+
+Interest values are validated against the choices in users/models.py. Examples include beaches, historic_sites, history_museums, national_parks, nature_wildlife_areas, religious_sites, waterfalls, museum, park, and market. Use the exact stored code, not a display label.
+
+Response (200 OK):
+{
+  "message": "Tour guide profile updated successfully",
+  "profile": {
+    "bio": "Licensed local guide",
+    "languages": ["ar", "en"],
+    "interests": ["beaches", "historic_sites"],
+    "preferred_budget": 100,
+    "phone": "+201000000000"
+  }
+}
+
+Invalid language or interest values return 400. A user with a different role receives 403.
+
+
+3. PLACE AND REFERENCE DATA ENDPOINTS
+=====================================
+
+3.1 List places
+GET /places/
+Authentication: None
+
+Returns a paginated place list. The Place serializer exposes these fields: id, name, country, address, region, city, continent, interests, rating, image_url.
+
+Query parameters:
+interest=<interest_id>  Filter to places related to this interest ID.
+page=<number>            Select a result page.
+page_size=<number>       Set page size; default is 10, maximum is 50.
+
+Example:
+GET /places/?interest=2&page=1&page_size=20
+
+Response shape:
+{
+  "count": 25,
+  "next": "http://127.0.0.1:8000/places/?page=2",
+  "previous": null,
+  "results": [
+    {
+      "id": 1,
+      "name": "Example destination",
+      "country": "Egypt",
+      "address": "Example address",
+      "region": "South Sinai",
+      "city": "Sharm El Sheikh",
+      "continent": "Africa",
+      "interests": [2],
+      "rating": 4.5,
+      "image_url": "https://example.com/image.jpg"
+    }
+  ]
+}
+
+3.2 List top-rated places
+GET /places/top
+Authentication: None
+
+Intended behavior: return places ordered by rating from highest to lowest, using the same pagination format as GET /places/.
+
+CURRENT IMPLEMENTATION ISSUE: TopPlaceListView.get_queryset() constructs an ordered queryset but does not return it. The endpoint is expected to fail until the backend returns the queryset. The route is declared without a trailing slash.
+
+3.3 Get place details
+GET /places/{place_id}
+Authentication: None
+
+Returns one place with the fields listed in GET /places/.
+
+Example: GET /places/12
+
+CURRENT IMPLEMENTATION ISSUE: the view uses Place.objects.get() without handling a missing record. An unknown ID may produce a server error instead of a clean 404 response. This route is declared without a trailing slash.
+
+3.4 Get travel option lists
+GET /options/
+Authentication: None
+
+Intended to return transportation modes, budgets, trip types, and interests. Each option record contains id and name.
+
+Intended response shape:
+{
+  "transportations": [{"id": 1, "name": "Bus"}],
+  "budgets": [{"id": 1, "name": "Medium"}],
+  "tripTypes": [{"id": 1, "name": "Couple"}],
+  "interests": [{"id": 2, "name": "Beaches"}]
+}
+
+CURRENT IMPLEMENTATION ISSUES: the view instantiates each serializer with a queryset but does not pass many=True. It also passes the misspelled Response argument "statu". The endpoint is likely to raise an error until fixed. The response key is currently spelled "tripTypes" with a capital T.
+
+3.5 List countries
+GET /countries/
+Authentication: None
+
+Returns the distinct country strings currently present on place records.
+
+Response:
+{
+  "countries": ["Egypt", "France"]
+}
+
+The order of the returned countries is not guaranteed.
+
+3.6 List interests
+GET /interests/
+Authentication: None
+
+Returns all interest records.
+
+Response:
+[
+  {"id": 1, "name": "beaches"},
+  {"id": 2, "name": "historic_sites"}
+]
+
+
+4. FAVOURITES
+=============
+
+4.1 List current user's favourites
+GET /favourites/
+Authentication: JWT required
+
+Returns only the favourites belonging to the authenticated user. Each item embeds its full serialized place.
+
+Response example:
+[
+  {
+    "id": 7,
+    "place": {
+      "id": 12,
+      "name": "Example destination",
+      "country": "Egypt",
+      "address": "Example address",
+      "region": "South Sinai",
+      "city": "Sharm El Sheikh",
+      "continent": "Africa",
+      "interests": [2],
+      "rating": 4.5,
+      "image_url": "https://example.com/image.jpg"
+    },
+    "created_at": "2026-01-01T12:00:00Z"
+  }
+]
+
+4.2 Add a favourite
+POST /favourites/{place_id}/
+Authentication: JWT required
+Request body: none
+
+Adds the place to the current user's favourites. Repeated requests do not create duplicate records.
+
+Response: serialized favourite object as above. Status is 201 Created for a new favourite and 200 OK if it already exists. Unknown place IDs return 404.
+
+4.3 Remove a favourite
+DELETE /favourites/{place_id}/
+Authentication: JWT required
+Request body: none
+
+Returns 204 No Content when deletion succeeds. Returns 404 if the place is not in this user's favourites. An unknown place ID also returns 404.
+
+
+5. TRIP RECOMMENDATIONS
+=======================
+POST /recommendations/
+Authentication: No authentication requirement is enforced in the view.
+
+The endpoint sends preference data to an external recommendation service, finds returned attraction IDs in this project's Place database, then asks Gemini to compose an itinerary from the matching places.
+
+Request example:
+{
+  "country": "Egypt",
+  "interests": ["nature", "beaches"],
+  "transportation": "plane",
+  "budget_level": "medium",
+  "trip_type": "Couple"
+}
+
+Fields read by the backend:
+country       Country name.
+interests     Interest value(s); passed to the external service as "type" and to the itinerary generator.
+transportation Transportation preference, included in itinerary-generation input.
+budget_level  Budget preference, included in itinerary-generation input.
+trip_type     Trip style; passed to the external service as "mode".
+
+Response:
+The response is JSON parsed from the Gemini model output. The backend does not define or validate a fixed response schema, so the exact itinerary structure can vary. The generation prompt asks for three selected places, a logical route, daily morning/afternoon/evening activities, estimated duration and total cost, and place image URLs.
+
+Dependencies and failure cases:
+- The endpoint calls a separately hosted recommendation service.
+- The returned recommendations must contain attraction_id and rating values.
+- Each attraction_id must match a Place record in this project's database.
+- Gemini generation requires GEMINI_API_KEY to be configured.
+- Network errors, invalid upstream JSON, missing recommendation fields, missing places, and Gemini errors are not handled in the view and can result in server errors.
+
+
+6. ERRORS AND STATUS CODES
+==========================
+200 OK: Successful read or update; also returned when a favourite already exists.
+201 Created: Account or favourite created.
+204 No Content: Favourite deleted successfully.
+400 Bad Request: Validation error, such as invalid registration or profile fields.
+401 Unauthorized: Missing or invalid authentication on a protected endpoint.
+403 Forbidden: Authenticated user has the wrong role for a role-specific profile update.
+404 Not Found: Missing place/favourite where the endpoint explicitly handles it.
+
+SimpleJWT endpoints also return standard token/authentication errors. Some current views do not handle missing records or upstream failures cleanly; see the relevant endpoint sections.
+
+
+7. APP COVERAGE AND FRONTEND NOTES
+==================================
+users app: registration, JWT token endpoints, account update, profile read, and role-specific profile updates.
+destinations app: places, options, countries, interests, favourites, and trip recommendations.
+trips app: no URL routes or API endpoints are currently defined.
+admin: /admin/ is the Django administration website, not a frontend JSON API.
+
+The existing README lists some outdated endpoint names and methods. This document follows the current URL configuration. Known endpoint issues documented above should be corrected in the backend before relying on the intended behavior in production.
