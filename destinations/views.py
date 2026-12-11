@@ -12,7 +12,6 @@ from .serializers import FavouritePlaceSerializer
 from django.http import HttpResponse
 from .recommendations.gemini_service import generate_trip
 import requests
-from .recommendations.get_image import get_place_image
 from rest_framework.generics import ListAPIView
 from .pagination import PlacePagination
 
