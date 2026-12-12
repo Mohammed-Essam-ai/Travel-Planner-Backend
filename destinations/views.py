@@ -14,7 +14,7 @@ from .recommendations.gemini_service import generate_trip
 import requests
 from rest_framework.generics import ListAPIView
 from .pagination import PlacePagination
-
+import math
 
 class PlaceListView(ListAPIView):
     serializer_class = PlaceSerializer
@@ -27,11 +27,20 @@ class PlaceListView(ListAPIView):
         return queryset.distinct()
 
 
+
+
 class TopPlaceListView(ListAPIView):
     serializer_class = PlaceSerializer
     pagination_class = PlacePagination
+
     def get_queryset(self):
         queryset = Place.objects.all().order_by('-rating')
+        interest_id = self.request.query_params.get('interest')
+        if interest_id:
+            queryset = queryset.filter(interests__id=interest_id)
+        return queryset.distinct()
+
+
 
 
 def home(request):
@@ -44,24 +53,26 @@ def get_interests(request):
     serializer=InterestSerializer(interests,many=True)
     return Response(serializer.data)
 
+
 @api_view(['GET'])
 def get_options(request):
-    transportations=TransportationSerializer(Transportation.objects.all())
-    budgets=BudgetSerializer(Budget.objects.all())
-    tripTypes=TripTypeSerializer(TripType.objects.all())
-    interests=InterestSerializer(Interest.objects.all())
-    data={
-        'transportations':transportations.data,
-        'budgets':budgets.data,
-        'tripTypes':tripTypes.data,
-        'interests':interests.data
+    transportations = TransportationSerializer(Transportation.objects.all(),many=True)
+    budgets = BudgetSerializer(Budget.objects.all(),many=True)
+    tripTypes = TripTypeSerializer(TripType.objects.all(),many=True)
+    interests = InterestSerializer(Interest.objects.all(),many=True)
+    data = {
+        'transportations': transportations.data,
+        'budgets': budgets.data,
+        'tripTypes': tripTypes.data,
+        'interests': interests.data
     }
-    return Response(data,many=True,statu=200)
+    return Response(data, status=200)
+
 
 
 @api_view(['GET'])
 def get_place(request, place_id):
-    place = Place.objects.get(id=place_id)
+    place = get_object_or_404(Place, id=place_id)
     serializer = PlaceSerializer(place)
     return Response(serializer.data, status=200)
 
