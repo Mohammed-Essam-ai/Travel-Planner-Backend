@@ -42,7 +42,6 @@ def get_attraction_analysis(request):
 # 5. SEASONALITY ANALYSIS
 @api_view(["GET"])
 def get_seasonality_analysis(request):
-
     return proxy_request(endpoint="/analysis/seasonality/")
 
 
