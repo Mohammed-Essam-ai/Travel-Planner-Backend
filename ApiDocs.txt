@@ -41,6 +41,8 @@ GET       /favourites/                   List current user's favourite places
 POST      /favourites/{place_id}/        Add a favourite
 DELETE    /favourites/{place_id}/        Remove a favourite
 POST      /recommendations/              Generate recommendations and itinerary
+POST      /trip/                         Build itinerary and calculate trip costs
+GET       /analysis/                     Proxy analysis endpoints (see section 8)
 GET       /admin/                        Django administration site (admin users)
 
 
@@ -264,7 +266,7 @@ Authentication: None
 
 Intended behavior: return places ordered by rating from highest to lowest, using the same pagination format as GET /places/.
 
-CURRENT IMPLEMENTATION ISSUE: TopPlaceListView.get_queryset() constructs an ordered queryset but does not return it. The endpoint is expected to fail until the backend returns the queryset. The route is declared without a trailing slash.
+Returns places ordered by rating from highest to lowest, using the same pagination format as GET /places/. Supports the optional interest, page, and page_size query parameters. The route includes a trailing slash: GET /places/top/.
 
 3.3 Get place details
 GET /places/{place_id}
@@ -274,7 +276,7 @@ Returns one place with the fields listed in GET /places/.
 
 Example: GET /places/12
 
-CURRENT IMPLEMENTATION ISSUE: the view uses Place.objects.get() without handling a missing record. An unknown ID may produce a server error instead of a clean 404 response. This route is declared without a trailing slash.
+Unknown place IDs return 404. This route is declared without a trailing slash.
 
 3.4 Get travel option lists
 GET /options/
@@ -290,7 +292,7 @@ Intended response shape:
   "interests": [{"id": 2, "name": "Beaches"}]
 }
 
-CURRENT IMPLEMENTATION ISSUES: the view instantiates each serializer with a queryset but does not pass many=True. It also passes the misspelled Response argument "statu". The endpoint is likely to raise an error until fixed. The response key is currently spelled "tripTypes" with a capital T.
+The response key is spelled "tripTypes" with a capital T, as shown above.
 
 3.5 List countries
 GET /countries/
@@ -369,7 +371,7 @@ Returns 204 No Content when deletion succeeds. Returns 404 if the place is not i
 POST /recommendations/
 Authentication: No authentication requirement is enforced in the view.
 
-The endpoint sends preference data to an external recommendation service, finds returned attraction IDs in this project's Place database, then asks Gemini to compose an itinerary from the matching places.
+The endpoint sends preference data to an external recommendation service, finds returned attraction IDs in this project's Place database, then groups the returned places evenly across the requested number of days. It does not currently call Gemini.
 
 Request example:
 {
@@ -377,7 +379,8 @@ Request example:
   "interests": ["nature", "beaches"],
   "transportation": "plane",
   "budget_level": "medium",
-  "trip_type": "Couple"
+  "trip_type": "Couple",
+  "days": 3
 }
 
 Fields read by the backend:
@@ -386,19 +389,75 @@ interests     Interest value(s); passed to the external service as "type" and to
 transportation Transportation preference, included in itinerary-generation input.
 budget_level  Budget preference, included in itinerary-generation input.
 trip_type     Trip style; passed to the external service as "mode".
+days          Number of itinerary days; used to request up to four recommendations per day and group results.
 
-Response:
-The response is JSON parsed from the Gemini model output. The backend does not define or validate a fixed response schema, so the exact itinerary structure can vary. The generation prompt asks for three selected places, a logical route, daily morning/afternoon/evening activities, estimated duration and total cost, and place image URLs.
+Response example (place values depend on the database and upstream service):
+{
+  "days": 3,
+  "count": 2,
+  "itinerary": [
+    {"day": 1, "places": [{"rank": 1, "place_id": 12, "name": "Example destination", "ai_rating": 4.8, "tags": ["nature"], "image_url": "https://example.com/image.jpg", "rating": 4.5, "address": "Example address"}]},
+    {"day": 2, "places": [{"rank": 2, "place_id": 13, "name": "Another destination", "ai_rating": 4.6, "tags": ["nature"], "image_url": null, "rating": 4.2, "address": "Another address"}]},
+    {"day": 3, "places": []}
+  ]
+}
 
 Dependencies and failure cases:
 - The endpoint calls a separately hosted recommendation service.
 - The returned recommendations must contain attraction_id and rating values.
 - Each attraction_id must match a Place record in this project's database.
-- Gemini generation requires GEMINI_API_KEY to be configured.
 - Network errors, invalid upstream JSON, missing recommendation fields, missing places, and Gemini errors are not handled in the view and can result in server errors.
 
 
-6. ERRORS AND STATUS CODES
+
+
+6. TRIP COST CALCULATION
+========================
+POST /trip/
+Authentication: None required by the current view.
+Content-Type: application/json
+
+Builds an itinerary from submitted place IDs and sums the stored hotel, activities, transport, and total_cost values for every submitted place occurrence. tour_guide_id is passed through in the response; it is not looked up or validated.
+
+Request:
+{
+  "tour_guide_id": 7,
+  "days": [
+    {"day": 1, "place_ids": [12, 15]},
+    {"day": 2, "place_ids": [21]}
+  ]
+}
+
+Success response (200 OK):
+{
+  "tour_guide_id": 7,
+  "itinerary": [
+    {"day": 1, "places": [
+      {"place_id": 12, "name": "Example destination", "image_url": "https://example.com/image.jpg", "address": "Example address", "rating": 4.5}
+    ]},
+    {"day": 2, "places": [
+      {"place_id": 21, "name": "Another destination", "image_url": null, "address": "Another address", "rating": 4.0}
+    ]}
+  ],
+  "trip_cost": {"hotel": 200.0, "activities": 60.0, "transport": 50.0, "total": 310.0}
+}
+
+Validation: days is required and must be a non-empty array, otherwise 400 with {"error":"days must be a non-empty list"}. Missing place IDs return 400 and an error listing those IDs. Send each day as an object with a place_ids array; malformed day objects are not fully validated and may cause server errors. Repeated IDs count repeatedly toward costs.
+
+7. ANALYSIS PROXY ENDPOINTS
+===========================
+These endpoints proxy GET requests to an external analysis service. No authentication is enforced. Response bodies and status codes are forwarded from that service, so exact schemas depend on the upstream API. No request body or query parameters are consumed by the Django views.
+
+GET /analysis/              All analysis
+GET /analysis/destinations/ Destination analysis
+GET /analysis/attractions/  Attraction analysis
+GET /analysis/seasonality/  Seasonality analysis
+GET /analysis/forecast/     Forecast analysis
+
+Example: GET /analysis/forecast/. The proxy timeout is 60 seconds. Upstream connection failures are not handled explicitly by the view.
+
+
+8. ERRORS AND STATUS CODES
 ==========================
 200 OK: Successful read or update; also returned when a favourite already exists.
 201 Created: Account or favourite created.
@@ -411,11 +470,11 @@ Dependencies and failure cases:
 SimpleJWT endpoints also return standard token/authentication errors. Some current views do not handle missing records or upstream failures cleanly; see the relevant endpoint sections.
 
 
-7. APP COVERAGE AND FRONTEND NOTES
+9. APP COVERAGE AND FRONTEND NOTES
 ==================================
 users app: registration, JWT token endpoints, account update, profile read, and role-specific profile updates.
 destinations app: places, options, countries, interests, favourites, and trip recommendations.
-trips app: no URL routes or API endpoints are currently defined.
+trips app: no URL routes or API endpoints are currently defined; trip building is provided by POST /trip/ in destinations.
 admin: /admin/ is the Django administration website, not a frontend JSON API.
 
 The existing README lists some outdated endpoint names and methods. This document follows the current URL configuration. Known endpoint issues documented above should be corrected in the backend before relying on the intended behavior in production.
