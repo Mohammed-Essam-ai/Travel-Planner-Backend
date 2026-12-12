@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'trips',
     'users',
     'rest_framework',
+    'analysis',
 ]
 
 MIDDLEWARE = [
