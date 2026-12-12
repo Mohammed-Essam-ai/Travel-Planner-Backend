@@ -105,11 +105,13 @@ def get_recommendations(request):
     transportation = request.data.get('transportation')
     budget_level = request.data.get('budget_level')
     trip_type = request.data.get('trip_type')
+    days=request.data.get('days')
     url='https://travel-planner-ai-production-090b1654.up.railway.app/recommendations/'
     model_data={
         'country':country,
         'mode':trip_type,
-        'type':interests
+        'type':interests,
+        'top_n':days*4
     }
     user_data={
         'transportation':transportation,
@@ -121,16 +123,107 @@ def get_recommendations(request):
     response=requests.post(url,json=model_data)
     result=response.json()
     recommendations=result['recommendations']
+    count=result['count']
     available_places=[]
     for index,recommendation in enumerate(recommendations):
         place=Place.objects.get(id=recommendation['attraction_id'])
         available_places.append({
-            "rank":index+1 ,
+            "rank":index+1,
             "place_id": place.id,
             "name": place.name,
-            "rating": recommendation['rating'],
+            "ai_rating": recommendation['rating'],
             "tags": interests,
-            'image_url':place.image_url
+            'image_url':place.image_url,
+            'rating':place.rating,
+            'address':place.address
         })
-    trip=generate_trip(user_data,available_places)
-    return Response(trip)    
+    places_per_day = math.ceil(len(available_places) / days)
+
+    itinerary = []
+
+    for day in range(days):
+        start = day * places_per_day
+        end = start + places_per_day
+
+        itinerary.append({
+            "day": day + 1,
+            "places": available_places[start:end]
+        })
+
+    return Response({
+        "days": days,
+        "count": len(available_places),
+        "itinerary": itinerary
+    })   
+
+
+@api_view(['POST'])
+def get_trip(request):
+
+    tour_guide_id = request.data.get('tour_guide_id')
+    days_data = request.data.get('days')
+
+    if not isinstance(days_data, list) or not days_data:
+        return Response(
+            {'error': 'days must be a non-empty list'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    all_place_ids = []
+
+    for day_data in days_data:
+        all_place_ids.extend(day_data.get('place_ids', []))
+
+    places_dict = Place.objects.in_bulk(all_place_ids)
+
+    missing_ids = set(all_place_ids) - set(places_dict.keys())
+
+    if missing_ids:
+        return Response(
+            {'error': f'Places not found: {list(missing_ids)}'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    hotel_cost = 0
+    activities_cost = 0
+    transport_cost = 0
+    total_cost = 0
+
+    itinerary = []
+
+    for day_data in days_data:
+
+        daily_places = []
+
+        for place_id in day_data.get('place_ids', []):
+
+            place = places_dict[place_id]
+
+            hotel_cost += place.hotel
+            activities_cost += place.activities
+            transport_cost += place.transport
+            total_cost += place.total_cost
+
+            daily_places.append({
+                'place_id': place.id,
+                'name': place.name,
+                'image_url': place.image_url,
+                'address': place.address,
+                'rating': place.rating,
+            })
+
+        itinerary.append({
+            'day': day_data.get('day'),
+            'places': daily_places
+        })
+
+    return Response({
+        'tour_guide_id': tour_guide_id,
+        'itinerary': itinerary,
+        'trip_cost': {
+            'hotel': hotel_cost,
+            'activities': activities_cost,
+            'transport': transport_cost,
+            'total': total_cost
+        }
+    })
