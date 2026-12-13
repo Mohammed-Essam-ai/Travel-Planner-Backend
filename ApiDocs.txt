@@ -7,7 +7,7 @@ BASE URL
 ========
 Local development: http://127.0.0.1:8000
 
-There is no API version prefix. The users app is mounted under /users/. Destinations endpoints are mounted at the root. The trips app currently has no API routes.
+There is no API version prefix. The users app is mounted under /users/. Destinations endpoints, including saved-trip endpoints, are mounted at the root.
 
 CONTENT TYPE
 ============
@@ -31,6 +31,7 @@ GET       /users/me/                     Get the current account and profile
 PATCH     /users/user/update/            Update account email and/or password
 PATCH     /users/update-traveler-profile/ Update traveler profile
 PATCH     /users/update-tour-guide-profile/ Update tour guide profile
+GET       /users/tour-guides/              List tour guide profiles
 GET       /places/                       List places; supports filters and pagination
 GET       /places/top                    List top-rated places (currently defective)
 GET       /places/{place_id}             Get one place
@@ -41,7 +42,10 @@ GET       /favourites/                   List current user's favourite places
 POST      /favourites/{place_id}/        Add a favourite
 DELETE    /favourites/{place_id}/        Remove a favourite
 POST      /recommendations/              Generate recommendations and itinerary
-POST      /trip/                         Build itinerary and calculate trip costs
+POST      /make-trip/                    Build itinerary and calculate trip costs
+POST      /save-trip/                    Save a trip for the authenticated user
+GET       /get-trips/                    List current user's saved trips
+GET       /get-trip/{trip_id}/           Get a saved trip
 GET       /analysis/                     Proxy analysis endpoints (see section 8)
 GET       /admin/                        Django administration site (admin users)
 
@@ -221,6 +225,23 @@ Response (200 OK):
 
 Invalid language or interest values return 400. A user with a different role receives 403.
 
+
+2.8 List tour guides
+GET /users/tour-guides/
+Authentication: None
+
+Returns all tour guide profiles. Each item contains bio, languages, interests, preferred_budget, and phone. The serializer does not include a guide or user ID, so this endpoint currently does not provide a tour_guide_id for selecting a guide in trip requests.
+
+Response example:
+[
+  {
+    "bio": "Licensed local guide",
+    "languages": ["ar", "en"],
+    "interests": ["beaches", "historic_sites"],
+    "preferred_budget": 100,
+    "phone": "+201000000000"
+  }
+]
 
 3. PLACE AND REFERENCE DATA ENDPOINTS
 =====================================
@@ -411,9 +432,9 @@ Dependencies and failure cases:
 
 
 
-6. TRIP COST CALCULATION
-========================
-POST /trip/
+6.1 Build an itinerary and calculate trip costs
+===============================================
+POST /make-trip/
 Authentication: None required by the current view.
 Content-Type: application/json
 
@@ -444,6 +465,63 @@ Success response (200 OK):
 
 Validation: days is required and must be a non-empty array, otherwise 400 with {"error":"days must be a non-empty list"}. Missing place IDs return 400 and an error listing those IDs. Send each day as an object with a place_ids array; malformed day objects are not fully validated and may cause server errors. Repeated IDs count repeatedly toward costs.
 
+6.2 Save a trip
+POST /save-trip/
+Authentication: JWT required
+Content-Type: application/json
+
+Accepts the same body as POST /make-trip/, then is intended to save the trip for the authenticated user. tour_guide_id is optional and stored as a numeric ID without checking that a tour guide exists.
+
+Intended success response (201 Created):
+{
+  "message": "Trip saved successfully",
+  "trip": {
+    "id": 34,
+    "user": 5,
+    "tour_guide_id": 7,
+    "itinerary": [{"day": 1, "places": [{"place_id": 12, "name": "Example destination", "image_url": null, "address": "Example address", "rating": 4.5}]}],
+    "trip_cost": {"hotel": 200.0, "activities": 60.0, "transport": 50.0, "total": 310.0},
+    "places": [12],
+    "created_at": "2026-01-01T12:00:00Z",
+    "updated_at": "2026-01-01T12:00:00Z"
+  }
+}
+
+Known issue: the current view checks place_ids before assigning it inside the day-validation loop. A valid request therefore raises a server error instead of saving. Once fixed, an empty days list returns 400, non-object day items return 400, and unknown place IDs return 400.
+
+6.3 List the authenticated user's saved trips
+GET /get-trips/
+Authentication: JWT required
+
+Returns only trips owned by the current user, newest first.
+
+Response (200 OK):
+{
+  "count": 1,
+  "trips": [
+    {
+      "id": 34,
+      "user": 5,
+      "tour_guide_id": 7,
+      "itinerary": [{"day": 1, "places": [{"place_id": 12, "name": "Example destination", "image_url": null, "address": "Example address", "rating": 4.5}]}],
+      "trip_cost": {"hotel": 200.0, "activities": 60.0, "transport": 50.0, "total": 310.0},
+      "places": [12],
+      "created_at": "2026-01-01T12:00:00Z",
+      "updated_at": "2026-01-01T12:00:00Z"
+    }
+  ]
+}
+
+6.4 Get one saved trip
+GET /get-trip/{trip_id}/
+Authentication: JWT required
+
+Returns one trip only if it belongs to the authenticated user. The response is the same trip object as an item in GET /get-trips/. A missing trip or one owned by someone else returns 404: {"error":"Trip not found"}.
+
+6.5 Legacy path
+POST /trip/
+This path is mentioned in older README examples but is not registered in the current URL configuration. Use POST /make-trip/ to calculate a trip and POST /save-trip/ to save it.
+
 7. ANALYSIS PROXY ENDPOINTS
 ===========================
 These endpoints proxy GET requests to an external analysis service. No authentication is enforced. Response bodies and status codes are forwarded from that service, so exact schemas depend on the upstream API. No request body or query parameters are consumed by the Django views.
@@ -472,9 +550,9 @@ SimpleJWT endpoints also return standard token/authentication errors. Some curre
 
 9. APP COVERAGE AND FRONTEND NOTES
 ==================================
-users app: registration, JWT token endpoints, account update, profile read, and role-specific profile updates.
-destinations app: places, options, countries, interests, favourites, and trip recommendations.
-trips app: no URL routes or API endpoints are currently defined; trip building is provided by POST /trip/ in destinations.
+users app: registration, JWT token endpoints, account update, profile read, role-specific profile updates, and public tour guide listing.
+destinations app: places, options, countries, interests, favourites, trip recommendations, trip calculation, and saved-trip endpoints.
+trips app: saved trip data model; its endpoints are registered in destinations/urls.py.
 admin: /admin/ is the Django administration website, not a frontend JSON API.
 
 The existing README lists some outdated endpoint names and methods. This document follows the current URL configuration. Known endpoint issues documented above should be corrected in the backend before relying on the intended behavior in production.

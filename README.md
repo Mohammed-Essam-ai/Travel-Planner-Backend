@@ -81,6 +81,7 @@ Authorization: Bearer <access_token>
 | PATCH | `/users/user/update/` | Update account email and/or password | Required |
 | PATCH | `/users/update-traveler-profile/` | Update traveler profile | Required, traveler role |
 | PATCH | `/users/update-tour-guide-profile/` | Update tour guide profile | Required, tour guide role |
+| GET | `/users/tour-guides/` | List tour guide profiles | No |
 | GET | `/places/` | List places; optional `interest`, `page`, `page_size` query parameters | No |
 | GET | `/places/top/` | List places ordered by rating; supports the same query parameters | No |
 | GET | `/places/<place_id>` | Get place details | No |
@@ -91,7 +92,10 @@ Authorization: Bearer <access_token>
 | POST | `/favourites/<place_id>/` | Add a place to favourites | Required |
 | DELETE | `/favourites/<place_id>/` | Remove a place from favourites | Required |
 | POST | `/recommendations/` | Get recommendations and split them across trip days | No |
-| POST | `/trip/` | Build an itinerary from place IDs and calculate costs | No |
+| POST | `/make-trip/` | Build an itinerary from place IDs and calculate costs | No |
+| POST | `/save-trip/` | Save a trip for the current user | Required |
+| GET | `/get-trips/` | List the current user's saved trips | Required |
+| GET | `/get-trip/<trip_id>/` | Get one of the current user's saved trips | Required |
 | GET | `/analysis/`, `/analysis/destinations/`, `/analysis/attractions/`, `/analysis/seasonality/`, `/analysis/forecast/` | Proxy analysis service endpoints | No |
 | ? | `/admin/` | Django administration site | Admin account |
 
@@ -133,7 +137,7 @@ Content-Type: application/json
 Calculate trip details and costs from place IDs:
 
 ```http
-POST /trip/
+POST /make-trip/
 Content-Type: application/json
 ```
 
@@ -153,7 +157,7 @@ Recommendations depend on an external recommendation service. Analysis routes pr
 
 - `users`: registration, JWT endpoints, user updates, and profiles.
 - `destinations`: places, interests, travel options, favourites, and recommendations.
-- `trips`: trip application code; no URL routes are currently registered for this app. Trip cost calculation is available at `/trip/` through `destinations`.
+- `trips`: saved trip data model; its endpoints are registered in `destinations`.
 - `config`: Django project settings and URL configuration.
 
 ## Notes
