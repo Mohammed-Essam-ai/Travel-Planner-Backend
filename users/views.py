@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import *
 from .serializers import *
+from rest_framework.decorators import api_view
 
 
 # Register
@@ -134,3 +135,10 @@ class UpdateTourGuideProfileView(APIView):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
+
+@api_view(['GET'])
+def get_tour_guides(request):
+    tour_guides=TourGuideProfile.objects.all()
+    serializer=TourGuideProfileSerializer(tour_guides,many=True)
+    return Response(serializer.data)
+

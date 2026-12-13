@@ -10,7 +10,10 @@ urlpatterns=[
     path('favourites/', favourite_places, name='favourite-places'), # GET
     path('favourites/<int:place_id>/', favourite_places, name='favourite-place'), # POST, DELETE
     path('recommendations/',get_recommendations),# POST
-    path('trip/',get_trip), #POST
+    path('make-trip/',make_trip), #POST
+    path('save-trip/',save_trip)
+    path('get-trips/',get_user_trips,name='get_user_trips'),
+    path('get-trip/<int:trip_id>/',get_trip_details,name='get_trip_details'),
     path('countries/',get_countries), # GET
     path('interests/',get_interests),# GET
 ]

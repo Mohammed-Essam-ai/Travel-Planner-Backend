@@ -53,4 +53,16 @@ class TripType(models.Model):
     name = models.CharField(max_length=100,unique=True)
     def __str(self):
         return self.name  
-        
+
+
+
+class Trip(models.Model):
+    user = models.ForeignKey(User,on_delete=models.CASCADE,related_name='trips')
+    tour_guide_id = models.PositiveBigIntegerField(null=True,blank=True)
+    itinerary = models.JSONField(default=list)
+    trip_cost = models.JSONField(default=dict)
+    places = models.ManyToManyField(Place,related_name='trips',blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    def __str__(self):
+        return f"Trip {self.id} - {self.user}"

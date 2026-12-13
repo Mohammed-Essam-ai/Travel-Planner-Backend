@@ -38,3 +38,24 @@ class BudgetSerializer(serializers.ModelSerializer):
     class Meta:
         model=Budget
         fields='__all__'
+
+
+class TripSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Trip
+        fields = [
+            'id',
+            'user',
+            'tour_guide_id',
+            'itinerary',
+            'trip_cost',
+            'places',
+            'created_at',
+            'updated_at'
+        ]
+        read_only_fields = [
+            'id',
+            'user',
+            'created_at',
+            'updated_at'
+        ]

@@ -19,4 +19,5 @@ urlpatterns=[
     path('user/update/', UpdateUserView.as_view()), # update email and password
     path('update-traveler-profile/',UpdateTravelerProfileView.as_view(),name='update-traveler-profile'),
     path('update-tour-guide-profile/',UpdateTourGuideProfileView.as_view(),name='update-tour-guide-profile'),
+    path('tour-guides/',get_tour_guides) # get all tour guides
 ]

@@ -4,7 +4,7 @@ from .models import *
 from .serializers import *
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view ,permission_classes
 from rest_framework import status
 from django.shortcuts import get_object_or_404
 from .models import FavouritePlace
@@ -15,6 +15,9 @@ import requests
 from rest_framework.generics import ListAPIView
 from .pagination import PlacePagination
 import math
+from decimal import Decimal
+from rest_framework.permissions import IsAuthenticated
+
 
 class PlaceListView(ListAPIView):
     serializer_class = PlaceSerializer
@@ -169,7 +172,7 @@ def get_recommendations(request):
 
 
 @api_view(['POST'])
-def get_trip(request):
+def make_trip(request):
 
     tour_guide_id = request.data.get('tour_guide_id')
     days_data = request.data.get('days')
@@ -238,3 +241,134 @@ def get_trip(request):
             'total': total_cost
         }
     })
+
+
+
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def save_trip(request):
+    tour_guide_id = request.data.get('tour_guide_id')
+    days_data = request.data.get('days')
+    if not days_data or not isinstance(days_data, list) :
+        return Response(
+            {'error': 'days must be a non-empty list'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    all_place_ids = []
+    for day_data in days_data:
+        if not isinstance(day_data, dict):
+            return Response(
+                {'error': 'Each day must be an object'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if not isinstance(place_ids, list):
+            return Response(
+                {'error': 'place_ids must be a list'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        place_ids = day_data.get('place_ids', [])
+        all_place_ids.extend(place_ids)
+
+    places_dict = Place.objects.in_bulk(all_place_ids)
+    missing_ids = set(all_place_ids) - set(places_dict.keys())
+    if missing_ids:
+        return Response(
+            {
+                'error': f'Places not found: {list(missing_ids)}'
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    hotel_cost = Decimal('0')
+    activities_cost = Decimal('0')
+    transport_cost = Decimal('0')
+    total_cost = Decimal('0')
+
+    itinerary = []
+
+    for day_data in days_data:
+
+        daily_places = []
+
+        for place_id in day_data.get('place_ids', []):
+
+            place = places_dict[place_id]
+
+            hotel_cost += Decimal(str(place.hotel or 0))
+            activities_cost += Decimal(str(place.activities or 0))
+            transport_cost += Decimal(str(place.transport or 0))
+            total_cost += Decimal(str(place.total_cost or 0))
+
+            daily_places.append({
+                'place_id': place.id,
+                'name': place.name,
+                'image_url': place.image_url,
+                'address': place.address,
+                'rating': place.rating,
+            })
+
+        itinerary.append({
+            'day': day_data.get('day'),
+            'places': daily_places
+        })
+
+    trip_cost = {
+        'hotel': float(hotel_cost),
+        'activities': float(activities_cost),
+        'transport': float(transport_cost),
+        'total': float(total_cost)
+    }
+    trip = Trip.objects.create(
+        user=request.user,
+        tour_guide_id=tour_guide_id,
+        itinerary=itinerary,
+        trip_cost=trip_cost
+    )
+    trip.places.set(places_dict.values())
+    serializer = TripSerializer(trip)
+    return Response(
+        {
+            'message': 'Trip saved successfully',
+            'trip': serializer.data
+        },
+        status=status.HTTP_201_CREATED
+    )
+
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_user_trips(request):
+    trips = Trip.objects.filter(
+        user=request.user
+    ).order_by('-created_at')
+    serializer = TripSerializer(trips, many=True)
+    return Response(
+        {
+            'count': trips.count(),
+            'trips': serializer.data
+        },
+        status=status.HTTP_200_OK
+    )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_trip_details(request, trip_id):
+    try:
+        trip = Trip.objects.get(
+            id=trip_id,
+            user=request.user
+        )
+    except Trip.DoesNotExist:
+        return Response(
+            {'error': 'Trip not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    serializer = TripSerializer(trip)
+    return Response(
+        serializer.data,
+        status=status.HTTP_200_OK
+    )

@@ -1,6 +1,6 @@
 ﻿# Travel Planner API
 
-A Django REST Framework backend for a travel planning application. It supports user accounts and profiles, destination discovery, travel preference options, saved favourite places, and AI-assisted itinerary recommendations.
+A Django REST Framework backend for a travel planning application. It provides account and profile management, destination discovery, travel preference data, favourites, itinerary recommendations, trip cost calculation, and analysis proxy endpoints.
 
 ## Part of the TripMate project
 
@@ -14,14 +14,14 @@ This repository contains the backend component of the larger TripMate travel pla
 - Django REST Framework
 - JWT authentication with `djangorestframework-simplejwt`
 - PostgreSQL configured through `DATABASE_URL`
-- Google Gemini for itinerary generation
+- External recommendation service for destination recommendations
 - Wikimedia Commons for destination image lookup
 
 ## Requirements
 
 - Python compatible with the Django version pinned in `requirements.txt`
 - A PostgreSQL database and its connection URL
-- A valid Gemini API key for itinerary recommendations
+- Network access to the external recommendation and analysis services
 
 ## Local setup
 
@@ -40,7 +40,6 @@ This repository contains the backend component of the larger TripMate travel pla
    ```dotenv
    SECRET_KEY=replace_with_a_secret_key
    DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DB_NAME
-   GEMINI_API_KEY=replace_with_your_gemini_api_key
    ```
 
    Do not commit `.env` files or service credentials to Git.
@@ -60,36 +59,45 @@ This repository contains the backend component of the larger TripMate travel pla
 
 The local server is available at `http://127.0.0.1:8000/`.
 
-## API endpoints
+## API documentation
 
-Append these paths to the server URL, for example `http://127.0.0.1:8000`.
+The complete frontend integration guide, including request and response examples, authentication, query parameters, and error behavior, is in [`ApiDocs.txt`](ApiDocs.txt).
 
-| Method   | Path                      | Description                                                 | Authentication                   |
-| -------- | ------------------------- | ----------------------------------------------------------- | -------------------------------- |
-| GET      | `/`                       | Check that the API is running                               | No                               |
-| POST     | `/users/register/`        | Register a user and return access and refresh tokens        | No                               |
-| POST     | `/users/token/`           | Obtain JWT tokens with login credentials                    | No                               |
-| POST     | `/users/token/refresh/`   | Refresh an access token                                     | No                               |
-| PUT      | `/users/user/update/`     | Update the email address or password                        | Required                         |
-| GET, PUT | `/users/profile/`         | Retrieve or update the current user's profile               | Required                         |
-| GET      | `/places/top`             | Get the featured top places                                 | No                               |
-| GET      | `/places/<place_id>`      | Retrieve a place by ID                                      | No                               |
-| GET      | `/options/`               | Get transportation, budget, trip type, and interest options | No                               |
-| GET      | `/favourites/`            | List the current user's favourite places                    | Required                         |
-| POST     | `/favourites/<place_id>/` | Add a place to favourites                                   | Required                         |
-| DELETE   | `/favourites/<place_id>/` | Remove a place from favourites                              | Required                         |
-| POST     | `/recommendations/`       | Generate recommendations and a trip itinerary               | Depends on service configuration |
-| —        | `/admin/`                 | Django administration site                                  | Admin account                    |
-
-For authenticated endpoints, send the access token in the request header:
+The API has no version prefix. For local development, use `http://127.0.0.1:8000` as the base URL. JSON requests should send `Content-Type: application/json`. Protected endpoints require a JWT access token:
 
 ```http
 Authorization: Bearer <access_token>
 ```
 
-## Request examples
+### Endpoint overview
 
-### Register
+| Method | Path | Description | Authentication |
+| --- | --- | --- | --- |
+| GET | `/` | Health check | No |
+| POST | `/users/register/` | Create an account and issue JWT tokens | No |
+| POST | `/users/token/` | Obtain access and refresh tokens | No |
+| POST | `/users/token/refresh/` | Refresh an access token | No |
+| GET | `/users/me/` | Get the current user's account and profile | Required |
+| PATCH | `/users/user/update/` | Update account email and/or password | Required |
+| PATCH | `/users/update-traveler-profile/` | Update traveler profile | Required, traveler role |
+| PATCH | `/users/update-tour-guide-profile/` | Update tour guide profile | Required, tour guide role |
+| GET | `/places/` | List places; optional `interest`, `page`, `page_size` query parameters | No |
+| GET | `/places/top/` | List places ordered by rating; supports the same query parameters | No |
+| GET | `/places/<place_id>` | Get place details | No |
+| GET | `/options/` | List transport, budget, trip type, and interest options | No |
+| GET | `/countries/` | List countries represented in place records | No |
+| GET | `/interests/` | List interests | No |
+| GET | `/favourites/` | List the current user's favourites | Required |
+| POST | `/favourites/<place_id>/` | Add a place to favourites | Required |
+| DELETE | `/favourites/<place_id>/` | Remove a place from favourites | Required |
+| POST | `/recommendations/` | Get recommendations and split them across trip days | No |
+| POST | `/trip/` | Build an itinerary from place IDs and calculate costs | No |
+| GET | `/analysis/`, `/analysis/destinations/`, `/analysis/attractions/`, `/analysis/seasonality/`, `/analysis/forecast/` | Proxy analysis service endpoints | No |
+| ? | `/admin/` | Django administration site | Admin account |
+
+### Quick examples
+
+Register an account:
 
 ```http
 POST /users/register/
@@ -104,23 +112,7 @@ Content-Type: application/json
 }
 ```
 
-The response includes the user data and `access` and `refresh` tokens.
-
-### Log in
-
-```http
-POST /users/token/
-Content-Type: application/json
-```
-
-```json
-{
-  "username": "traveler",
-  "password": "choose-a-strong-password"
-}
-```
-
-### Generate a trip itinerary
+Request itinerary recommendations (the `days` field is required by the current implementation):
 
 ```http
 POST /recommendations/
@@ -133,21 +125,40 @@ Content-Type: application/json
   "interests": ["nature", "beaches"],
   "transportation": "plane",
   "budget_level": "medium",
-  "trip_type": "Couple"
+  "trip_type": "Couple",
+  "days": 3
 }
 ```
 
-This endpoint depends on an external recommendation service, Gemini, and the image source. Set `GEMINI_API_KEY` and ensure these services are reachable.
+Calculate trip details and costs from place IDs:
+
+```http
+POST /trip/
+Content-Type: application/json
+```
+
+```json
+{
+  "tour_guide_id": 7,
+  "days": [
+    {"day": 1, "place_ids": [12, 15]},
+    {"day": 2, "place_ids": [21]}
+  ]
+}
+```
+
+Recommendations depend on an external recommendation service. Analysis routes proxy requests to an external analysis service. See [`ApiDocs.txt`](ApiDocs.txt) for the response formats, limitations, and failure cases for each endpoint.
 
 ## Project structure
 
 - `users`: registration, JWT endpoints, user updates, and profiles.
 - `destinations`: places, interests, travel options, favourites, and recommendations.
-- `trips`: trip application.
+- `trips`: trip application code; no URL routes are currently registered for this app. Trip cost calculation is available at `/trip/` through `destinations`.
 - `config`: Django project settings and URL configuration.
 
 ## Notes
 
 - Travel options and destination data are managed in the database and Django admin. Add the required records before using endpoints that depend on them.
+- Place listing uses pagination with a default page size of 10 and a maximum of 50.
 - Review `config/settings.py` and configure it for your deployment environment. Development settings should not be used as-is in production.
 - `requirements.txt` pins the project dependencies.
