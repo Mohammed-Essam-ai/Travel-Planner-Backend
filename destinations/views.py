@@ -112,6 +112,29 @@ def favourite_places(request, place_id=None):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@api_view(["GET", "POST"])
+def place_feedback(request, place_id):
+    place = get_object_or_404(Place, id=place_id)
+
+    if request.method == "GET":
+        feedback = Feedback.objects.filter(place=place).select_related("user")
+        return Response(FeedbackSerializer(feedback, many=True).data, status=status.HTTP_200_OK)
+
+    if not request.user.is_authenticated:
+        return Response(
+            {"detail": "Authentication credentials were not provided."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    serializer = FeedbackSerializer(data=request.data)
+    if serializer.is_valid():
+        serializer.save(user=request.user, place=place)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+
+
 @api_view(['POST'])
 def get_recommendations(request):
     country = request.data.get('country')

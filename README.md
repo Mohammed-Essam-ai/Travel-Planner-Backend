@@ -85,6 +85,8 @@ Authorization: Bearer <access_token>
 | GET | `/places/` | List places; optional `interest`, `page`, `page_size` query parameters | No |
 | GET | `/places/top/` | List places ordered by rating; supports the same query parameters | No |
 | GET | `/places/<place_id>` | Get place details | No |
+| GET | `/places/<place_id>/feedback/` | List a place's feedback | No |
+| POST | `/places/<place_id>/feedback/` | Submit a rating and comment for a place | Required |
 | GET | `/options/` | List transport, budget, trip type, and interest options | No |
 | GET | `/countries/` | List countries represented in place records | No |
 | GET | `/interests/` | List interests | No |
